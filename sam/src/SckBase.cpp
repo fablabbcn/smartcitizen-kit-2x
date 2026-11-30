@@ -160,6 +160,8 @@ void SckBase::setup()
 
     // After sanity reset go directly to sleep
     if (rtc.getHours() == wakeUP_H && rtc.getMinutes() == wakeUP_M) lastUserEvent = 0;
+
+    setupDone = true;
 }
 void SckBase::update()
 {
@@ -386,6 +388,10 @@ void SckBase::reviewState()
             if (st.helloPending || timeToPublish || !infoPublished || wifiJustReconnected) {
 
                 wifiJustReconnected = false;
+
+                // Keep taking readings while connecting, retrying or waiting for hello (they are published later in batch)
+                // but not while a group is in flight to the ESP, nor before setup() has started the sensors (boot report)
+                if (setupDone && whichGroupPublishing.group < 0) updateSensors();
 
                 if (!st.tokenSet) {
 

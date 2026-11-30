@@ -166,6 +166,7 @@ class SckBase
 		LinkedList<SensorType> pendingSensorsLinkedList;
 
 		SckList::GroupIndex whichGroupPublishing; 	// Index of the group beeing published (already sent to ESP and waiting for OK/ERROR response), -1 if there is none.
+		bool setupDone = false; 			// setup() finished (sensors started), readings can be taken
 		uint32_t dynamicLast = 0; 			// Last time that we detected enough speed to trigger dynamic interval
 		uint8_t dynamicCounter = 0;
 		const uint8_t DYNAMIC_COUNTER_THRESHOLD = 3; 	// Number of high speed repetitions that triggers dynamic interval

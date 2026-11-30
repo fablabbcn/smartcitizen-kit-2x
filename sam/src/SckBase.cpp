@@ -428,9 +428,8 @@ void SckBase::reviewState()
                             st.wifiErrorCounter++;              // Count errors
 
                             if (st.helloPending) {
-                                sckOut("Couldn't send hello to platform", PRIO_ERROR);
-                                sckOut("No readings will be taken", PRIO_ERROR);
-                                led.update(led.BLUE, led.PULSE_ERROR);
+                                sckOut("Couldn't send hello to platform, readings will be published later", PRIO_ERROR);
+                                led.update(led.BLUE, led.PULSE_WARNING);
                             } else {
                                 sckOut("Can't publish without Wi-Fi", PRIO_ERROR);  // User feedback
                                 led.update(led.BLUE, led.PULSE_WARNING);

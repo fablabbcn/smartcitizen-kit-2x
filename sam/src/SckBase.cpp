@@ -384,8 +384,11 @@ void SckBase::reviewState()
 
         if (st.mode == MODE_NET) {
 
+            // After a failed hello, wait a publish interval before trying again
+            bool helloDue = st.helloPending && (lastHelloError == 0 || rtc.getEpoch() - lastHelloError >= config.publishInterval);
+
             // If We need conection now
-            if (st.helloPending || timeToPublish || !infoPublished || wifiJustReconnected) {
+            if (helloDue || timeToPublish || !infoPublished || wifiJustReconnected) {
 
                 wifiJustReconnected = false;
 
@@ -478,7 +481,7 @@ void SckBase::reviewState()
                     st.wifiErrorCounter = 0;
                     st.error = ERROR_NONE;
 
-                    if (st.helloPending) {
+                    if (helloDue) {
 
                         if (st.helloStat.retry()) {
 
@@ -486,13 +489,19 @@ void SckBase::reviewState()
 
                         } else if (st.helloStat.error) {
 
-                            sckOut("Sending hello", PRIO_ERROR);
+                            // Wi-Fi works but the platform doesn't answer (no internet, MQTT blocked...): rebooting the ESP
+                            // and retrying straight away only loops, so wait for the next interval like a failed publish
+                            sckOut("Couldn't send hello to platform, will retry on next interval", PRIO_ERROR);
 
-                            ESPcontrol(ESP_REBOOT);             // Try reseting ESP
-                            led.update(led.BLUE, led.PULSE_ERROR);  // This error is an exception (normally it would be Soft error) because in this case the user is probably doing the onboarding process
+                            ESPcontrol(ESP_OFF);
+                            st.wifiStat.reset();
+                            led.update(led.BLUE, led.PULSE_WARNING);
                             st.error = ERROR_MQTT;
 
                             st.helloStat.reset();
+                            lastHelloError = rtc.getEpoch();
+                            timeToPublish = false;
+                            lastPublishTime = lastHelloError;
                         }
 
                     } else if (!infoPublished) {
@@ -839,6 +848,7 @@ void SckBase::saveConfig(bool defaults)
 
             infoPublished = false;
             st.helloPending = true;
+            lastHelloError = 0;
             st.onSetup = false;
             led.update(led.BLUE, led.PULSE_SOFT);
             st.error = ERROR_NONE;

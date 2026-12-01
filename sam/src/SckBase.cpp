@@ -548,6 +548,7 @@ void SckBase::reviewState()
                             st.error = ERROR_MQTT;
 
                             ESPcontrol(ESP_OFF);
+                            st.wifiStat.reset();            // ESP is off: otherwise updateSensors() sees Wi-Fi ok and publishes again right away
                             timeToPublish = false;
                             lastPublishTime = rtc.getEpoch();
                             st.publishStat.reset();         // Restart publish error counter

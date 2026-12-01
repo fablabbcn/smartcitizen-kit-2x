@@ -2087,7 +2087,8 @@ void SckBase::updateSensors()
         }
 
         //  10 minutes after user interaction we publish as soon readings are available (mostly to be responsive during oboarding process)
-        if ((millis() - lastUserEvent < 10 * 60000) || config.sleepTimer == 0) {
+        // but not after a failed publish or hello: that one waits for the next interval (otherwise it reconnects in a loop)
+        if (((millis() - lastUserEvent < 10 * 60000) || config.sleepTimer == 0) && st.error != ERROR_MQTT) {
             sckOut("Recent user interaction, it's time to publish", PRIO_LOW);
             timeToPublish = true;
         }

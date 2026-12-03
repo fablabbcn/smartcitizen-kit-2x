@@ -60,6 +60,7 @@ class SckESP
 
 		// **** MQTT
 		bool mqttConnect();
+		bool mqttDelivered();
 		bool mqttHello();
 		bool mqttPublishRaw();
 		bool mqttInfo();

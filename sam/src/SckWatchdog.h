@@ -19,7 +19,7 @@
 // the kit every 8 seconds while it sleeps. SckBase::goToSleep() suspends the
 // WDT and goes back to sleep when that was the only reason to wake up.
 
-#define SCK_WDT_TIMEOUT_S 60        // Main loop must call feed() at least this often (seconds)
+#define SCK_WDT_TIMEOUT_S 60        // Approximate reset target: the reset comes 56-64 s after the last feed() (EW granularity), so feed well within that
 #define SCK_WDT_EW_PERIOD_S 8       // Early Warning interrupt period (seconds)
 #define SCK_WDT_GCLK 5              // Generic clock generator used by the WDT
 
@@ -34,7 +34,7 @@ class SckWatchdog
         void enable();
         void disable();
         void feed();                    // Tell the WDT the main loop is alive
-        void suspend();                 // Keep the WDT alive during known long blocking operations (ex. flash chip erase)
+        void suspend(uint32_t maxSeconds=0);    // Keep the WDT alive during known long blocking operations (ex. flash chip erase); with maxSeconds it still resets after that long
         void resume();
         bool enabled();
         bool suspended();
@@ -47,6 +47,7 @@ class SckWatchdog
     private:
         volatile uint8_t _ewCounter = 0;
         volatile bool _suspended = false;
+        volatile uint8_t _suspendLimit = 0;     // Early Warnings allowed while suspended (0: no limit)
         bool _enabled = false;
         HangInfo _lastHang = { false, HANG_NONE, 0, 0 };
         const uint8_t _ewLimit = SCK_WDT_TIMEOUT_S / SCK_WDT_EW_PERIOD_S;

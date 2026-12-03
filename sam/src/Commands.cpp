@@ -1,3 +1,4 @@
+#include <errno.h>
 #include "Commands.h"
 #include "SckBase.h"
 
@@ -1356,27 +1357,52 @@ void file_com(SckBase* base, String parameters)
 }
 void wdt_com(SckBase* base, String parameters)
 {
-    if (parameters.indexOf("-hangirq") >= 0) {
+    // The first word is the action, the rest its argument
+    parameters.trim();
+    String action = parameters;
+    String arg = "";
+    int16_t space = parameters.indexOf(' ');
+    if (space >= 0) {
+        action = parameters.substring(0, space);
+        arg = parameters.substring(space + 1);
+        arg.trim();
+    }
+
+    if (action == "-hangirq") {
         // Only the hardware WDT can get us out of here (16 seconds)
         base->sckOut("Hanging with interrupts disabled...");
         __disable_irq();
         while (true) __asm volatile ("nop");
     }
 
-    if (parameters.indexOf("-hang") >= 0) {
+    if (action == "-hang") {
         sprintf(base->outBuff, "Hanging main loop, reset expected in about %u seconds...", SCK_WDT_TIMEOUT_S);
         base->sckOut();
         while (true) __asm volatile ("nop");
     }
 
-    int16_t sleepI = parameters.indexOf("-sleep");
-    if (sleepI >= 0) {
-        uint32_t sleepSeconds = parameters.substring(sleepI + 7).toInt();
-        if (sleepSeconds == 0) sleepSeconds = 30;
+    if (action == "-sleep") {
+        // Whole argument must be a number of seconds (default 30); goToSleep() takes milliseconds in a uint32_t
+        uint32_t sleepSeconds = 30;
+        if (arg.length() > 0) {
+            char *end;
+            errno = 0;
+            unsigned long requested = strtoul(arg.c_str(), &end, 10);
+            if (!isDigit(arg.charAt(0)) || *end != 0 || errno == ERANGE || requested > UINT32_MAX / 1000) {
+                base->sckOut("Sleep time must be a number of seconds between 0 and 4294967");
+                return;
+            }
+            if (requested > 0) sleepSeconds = requested;
+        }
         uint32_t started = base->rtc.getEpoch();
         base->goToSleep(sleepSeconds * 1000);
         sprintf(base->outBuff, "Slept for %lu seconds", base->rtc.getEpoch() - started);
         base->sckOut();
+        return;
+    }
+
+    if (action.length() > 0) {
+        base->sckOut("Usage: wdt [-sleep seconds | -hang | -hangirq]");
         return;
     }
 

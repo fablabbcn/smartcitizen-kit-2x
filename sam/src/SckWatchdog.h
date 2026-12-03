@@ -34,7 +34,7 @@ class SckWatchdog
         void enable();
         void disable();
         void feed();                    // Tell the WDT the main loop is alive
-        void suspend();                 // Keep the WDT alive during known long blocking operations (ex. flash chip erase)
+        void suspend(uint32_t maxSeconds=0);    // Keep the WDT alive during known long blocking operations (ex. flash chip erase); with maxSeconds it still resets after that long
         void resume();
         bool enabled();
         bool suspended();
@@ -47,6 +47,7 @@ class SckWatchdog
     private:
         volatile uint8_t _ewCounter = 0;
         volatile bool _suspended = false;
+        volatile uint8_t _suspendLimit = 0;     // Early Warnings allowed while suspended (0: no limit)
         bool _enabled = false;
         HangInfo _lastHang = { false, HANG_NONE, 0, 0 };
         const uint8_t _ewLimit = SCK_WDT_TIMEOUT_S / SCK_WDT_EW_PERIOD_S;

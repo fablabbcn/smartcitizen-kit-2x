@@ -334,6 +334,16 @@ bool SckESP::mqttConnect()
         return false;
     }
 }
+bool SckESP::mqttDelivered()
+{
+    // QoS 0: publish() only means the message is in the TCP send buffer. Wait for the broker's TCP ACKs,
+    // otherwise on a lossy link the SAM marks readings as published and turns us off before they leave.
+    if (wclient.flush(3000) && wclient.connected()) return true;
+
+    debugOUT(F("ERROR: MQTT message not acknowledged by the server"));
+    MQTTclient.disconnect();
+    return false;
+}
 bool SckESP::mqttHello()
 {
     debugOUT(F("Trying MQTT Hello..."));
@@ -348,7 +358,7 @@ bool SckESP::mqttHello()
         char myPayload[14];
         sprintf(myPayload, "%s:Hello", config.token.token);
 
-        if (MQTTclient.publish(myTopic, myPayload)) {
+        if (MQTTclient.publish(myTopic, myPayload) && mqttDelivered()) {
             debugOUT(F("MQTT Hello published OK !!!"));
             return true;
         }
@@ -377,7 +387,7 @@ bool SckESP::mqttPublishRaw()
         //      10:4.45
         // }
 
-		if (MQTTclient.publish(pubTopic, serSAM.buff)) {
+		if (MQTTclient.publish(pubTopic, serSAM.buff) && mqttDelivered()) {
 			debugOUT(F("MQTT readings published OK !!!"));
 			return true;
 		}
@@ -389,7 +399,7 @@ bool SckESP::mqttInventory()
 {
 	debugOUT(F("Trying MQTT inventory..."));
 	if (mqttConnect()) {
-		if (MQTTclient.publish("device/inventory", serSAM.buff)) {
+		if (MQTTclient.publish("device/inventory", serSAM.buff) && mqttDelivered()) {
 			debugOUT(F("MQTT inventory published OK!!"));
 			return true;
 		}
@@ -409,7 +419,7 @@ bool SckESP::mqttInfo()
 		debugOUT(String(pubTopic));
 		debugOUT(String(serSAM.buff));
 
-		if (MQTTclient.publish(pubTopic, serSAM.buff)) {
+		if (MQTTclient.publish(pubTopic, serSAM.buff) && mqttDelivered()) {
 			debugOUT(F("MQTT info published OK !!!"));
 			return true;
 		}
@@ -425,7 +435,7 @@ bool SckESP::mqttCustom()
 	JsonObject json = jsonBuffer.as<JsonObject>();
 
     if (mqttConnect()) {
-        if (MQTTclient.publish(json["to"], json["pl"])) {
+        if (MQTTclient.publish(json["to"], json["pl"]) && mqttDelivered()) {
             debugOUT(F("Custom MQTT published OK!!"));
             return true;
         }

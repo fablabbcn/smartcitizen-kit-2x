@@ -160,6 +160,8 @@ void SckBase::setup()
 
     // After sanity reset go directly to sleep
     if (rtc.getHours() == wakeUP_H && rtc.getMinutes() == wakeUP_M) lastUserEvent = 0;
+
+    setupDone = true;
 }
 void SckBase::update()
 {
@@ -387,6 +389,10 @@ void SckBase::reviewState()
 
                 wifiJustReconnected = false;
 
+                // Keep taking readings while connecting, retrying or waiting for hello (they are published later in batch)
+                // but not while a group is in flight to the ESP, nor before setup() has started the sensors (boot report)
+                if (setupDone && whichGroupPublishing.group < 0) updateSensors();
+
                 if (!st.tokenSet) {
 
                     if (!st.tokenError) {
@@ -422,9 +428,8 @@ void SckBase::reviewState()
                             st.wifiErrorCounter++;              // Count errors
 
                             if (st.helloPending) {
-                                sckOut("Couldn't send hello to platform", PRIO_ERROR);
-                                sckOut("No readings will be taken", PRIO_ERROR);
-                                led.update(led.BLUE, led.PULSE_ERROR);
+                                sckOut("Couldn't send hello to platform, readings will be published later", PRIO_ERROR);
+                                led.update(led.BLUE, led.PULSE_WARNING);
                             } else {
                                 sckOut("Can't publish without Wi-Fi", PRIO_ERROR);  // User feedback
                                 led.update(led.BLUE, led.PULSE_WARNING);
@@ -1108,7 +1113,10 @@ bool SckBase::ESPsend(SCKMessage whichMessage, const char *content)
 void SckBase::ESPbusUpdate()
 {
 	if (!serESP.receive()) return;
-
+	ESPprocessMsg();
+}
+void SckBase::ESPprocessMsg()
+{
 	switch(serESP.msg) {
 		case SAMMES_SET_CONFIG:
 		{
@@ -2195,7 +2203,7 @@ bool SckBase::getReading(OneSensor *wichSensor)
     if (wichSensor->state > 0) return false;
 
     // Sensor reading ERROR, save null value
-    if (wichSensor->state == -1) wichSensor->reading == "null";
+    if (wichSensor->state == -1) wichSensor->reading = "null";
 
     return true;
 }
@@ -2329,16 +2337,15 @@ bool SckBase::getRSSI(OneSensor* wichSensor)
     // Ask ESP for reading
     serESP.send(ESPMES_GET_RSSI);
 
-    // Wait for answer
+    // Wait for answer, handling any other message the ESP sends meanwhile (Wi-Fi connected, hello OK...)
+    // as usual, since this can run while connecting
     uint32_t started = millis();
-    while (!serESP.receive()) {
-        if (millis() - started > 1000) {
-            return false;
-        }
+    while (true) {
+        if (millis() - started > 1000) return false;
+        if (!serESP.receive()) continue;
+        if (serESP.msg == SAMMES_RSSI) break;
+        ESPprocessMsg();
     }
-
-    // Check if it is our answer
-    if (serESP.msg != SAMMES_RSSI) return false;
 
     // Wifi.RSSI() seems to return 31 on error
     if (strcmp("31", serESP.buff) == 0) {

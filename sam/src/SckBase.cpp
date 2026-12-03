@@ -1113,7 +1113,10 @@ bool SckBase::ESPsend(SCKMessage whichMessage, const char *content)
 void SckBase::ESPbusUpdate()
 {
 	if (!serESP.receive()) return;
-
+	ESPprocessMsg();
+}
+void SckBase::ESPprocessMsg()
+{
 	switch(serESP.msg) {
 		case SAMMES_SET_CONFIG:
 		{
@@ -2334,16 +2337,15 @@ bool SckBase::getRSSI(OneSensor* wichSensor)
     // Ask ESP for reading
     serESP.send(ESPMES_GET_RSSI);
 
-    // Wait for answer
+    // Wait for answer, handling any other message the ESP sends meanwhile (Wi-Fi connected, hello OK...)
+    // as usual, since this can run while connecting
     uint32_t started = millis();
-    while (!serESP.receive()) {
-        if (millis() - started > 1000) {
-            return false;
-        }
+    while (true) {
+        if (millis() - started > 1000) return false;
+        if (!serESP.receive()) continue;
+        if (serESP.msg == SAMMES_RSSI) break;
+        ESPprocessMsg();
     }
-
-    // Check if it is our answer
-    if (serESP.msg != SAMMES_RSSI) return false;
 
     // Wifi.RSSI() seems to return 31 on error
     if (strcmp("31", serESP.buff) == 0) {

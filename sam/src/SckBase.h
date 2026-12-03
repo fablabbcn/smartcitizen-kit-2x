@@ -116,6 +116,7 @@ class SckBase
 
 		// ESP communication
 		void ESPbusUpdate();
+		void ESPprocessMsg();
 		void ESPmaintenance();
 		void bootReport();
 		bool sendConfig();

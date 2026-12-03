@@ -111,6 +111,7 @@ class SckBase
 
 		// **** Mode Control
 		void reviewState();
+		uint32_t wifiRetryDelay();
 		uint32_t reviewStateMillis = 0;
 		void enterSetup();
 

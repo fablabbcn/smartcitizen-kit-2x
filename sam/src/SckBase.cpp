@@ -2203,7 +2203,7 @@ bool SckBase::getReading(OneSensor *wichSensor)
     if (wichSensor->state > 0) return false;
 
     // Sensor reading ERROR, save null value
-    if (wichSensor->state == -1) wichSensor->reading == "null";
+    if (wichSensor->state == -1) wichSensor->reading = "null";
 
     return true;
 }

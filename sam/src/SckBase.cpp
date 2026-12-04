@@ -1207,6 +1207,14 @@ void SckBase::ESPprocessMsg()
 			st.error = ERROR_PASS;
 			break;
 		}
+		case SAMMES_WEAK_SIGNAL:
+		{
+			sprintf(outBuff, "Wi-Fi signal too weak (%s dBm)", serESP.buff);
+			sckOut(PRIO_ERROR);
+			st.wifiStat.error = true;
+			st.error = ERROR_AP;
+			break;
+		}
 		case SAMMES_WIFI_UNKNOWN_ERROR:
 		{
 			sckOut("Unknown wifi error", PRIO_ERROR);

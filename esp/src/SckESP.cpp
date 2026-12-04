@@ -89,15 +89,10 @@ void SckESP::update()
 				break;
 			}
 			case WL_WRONG_PASSWORD:
-			{
-				ledBlink(LED_FAST);
-				serSAM.send(SAMMES_PASS_ERROR, "");
-				break;
-			}
 			case WL_CONNECT_FAILED:
 			{
 				ledBlink(LED_FAST);
-				serSAM.send(SAMMES_PASS_ERROR, "");
+				passwordOrSignalError();
 				break;
 			}
 			case WL_NO_SSID_AVAIL:
@@ -147,6 +142,27 @@ void SckESP::tryConnection()
 
     } else {
         debugOUT(String F("Already connected to wifi: ") + String(WiFi.SSID()));
+    }
+}
+void SckESP::passwordOrSignalError()
+{
+    // At the edge of range the WPA handshake times out and the SDK reports it as a wrong password:
+    // check how well we hear the AP before blaming the password
+    int8_t found = WiFi.scanNetworks(false, true, 0, (uint8*)config.credentials.ssid);
+    int32_t bestRSSI = 0;
+    for (int8_t i=0; i<found; i++) {
+        if (WiFi.SSID(i) == config.credentials.ssid && (bestRSSI == 0 || WiFi.RSSI(i) > bestRSSI)) bestRSSI = WiFi.RSSI(i);
+    }
+    WiFi.scanDelete();
+
+    if (bestRSSI == 0) {
+        serSAM.send(SAMMES_SSID_ERROR, "");
+    } else if (bestRSSI < WEAK_SIGNAL_DBM) {
+        char charRSSI[8];
+        snprintf(charRSSI, 8, "%li", (long)bestRSSI);
+        serSAM.send(SAMMES_WEAK_SIGNAL, charRSSI);
+    } else {
+        serSAM.send(SAMMES_PASS_ERROR, "");
     }
 }
 void SckESP::wifiOFF()

@@ -41,6 +41,7 @@ enum SCKMessage {
     SAMMES_SET_CONFIG,          // 29 ESP->SAM, Sends new config
     SAMMES_RSSI,                // 30 ESP->SAM, Sends RSSI value
 	SAMMES_CONNECT_FAILED,      // 31 ESP->SAM, On wifi disconnect
+    SAMMES_WEAK_SIGNAL,         // 32 ESP->SAM, Connection failed with the AP too weak to tell (payload: its RSSI)
 
 
     SCKMES_COUNT

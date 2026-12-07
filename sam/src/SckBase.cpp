@@ -834,6 +834,7 @@ void SckBase::saveConfig(bool defaults)
     st.tokenSet = config.token.set;
     st.tokenError = false;
     st.wifiStat.reset();
+    st.passErrorCounter = 0;
 
     uint32_t now = rtc.getEpoch();
     lastPublishTime = now - config.publishInterval;
@@ -1182,6 +1183,7 @@ void SckBase::ESPprocessMsg()
 		case SAMMES_WIFI_CONNECTED:
 		{
 			st.wifiStat.setOk();
+            st.passErrorCounter = 0;
             sensors[SENSOR_RSSI].reading = serESP.buff;
             lastRSSIUpdate = rtc.getEpoch();
 
@@ -1196,15 +1198,35 @@ void SckBase::ESPprocessMsg()
 		case SAMMES_SSID_ERROR:
 		{
 			sckOut("Access point not found", PRIO_ERROR);
+			st.passErrorCounter = 0;
 			st.wifiStat.error = true;
 			st.error = ERROR_AP;
 			break;
 		}
 		case SAMMES_PASS_ERROR:
 		{
-			sckOut("Wrong wifi password", PRIO_ERROR);
+			// Even with a decent signal a handshake can time out now and then:
+			// only a password that keeps failing is a wrong password.
+			// The ESP can report the same failed attempt more than once: count it once
+			if (!st.wifiStat.error) st.passErrorCounter++;
 			st.wifiStat.error = true;
-			st.error = ERROR_PASS;
+			if (st.passErrorCounter >= SCK_PASS_ERRORS_TO_REPORT) {
+				sckOut("Wrong wifi password", PRIO_ERROR);
+				st.error = ERROR_PASS;
+			} else {
+				sprintf(outBuff, "Wi-Fi connection failed (%u/%u before reporting a wrong password)", st.passErrorCounter, SCK_PASS_ERRORS_TO_REPORT);
+				sckOut(PRIO_ERROR);
+				st.error = ERROR_AP;
+			}
+			break;
+		}
+		case SAMMES_WEAK_SIGNAL:
+		{
+			sprintf(outBuff, "Wi-Fi signal too weak (%s dBm)", serESP.buff);
+			sckOut(PRIO_ERROR);
+			st.passErrorCounter = 0;
+			st.wifiStat.error = true;
+			st.error = ERROR_AP;
 			break;
 		}
 		case SAMMES_WIFI_UNKNOWN_ERROR:

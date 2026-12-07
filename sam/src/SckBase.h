@@ -31,6 +31,7 @@
 
 #define SCK_BOOT_REPORT_TIMEOUT 30000  // ms, max time spent reporting reset cause on boot
 #define SCK_PM_SETTLE_MS 1000           // ms, wait after powering the PM sensor before starting other sensors
+#define SCK_PASS_ERRORS_TO_REPORT 3     // Consecutive password errors before reporting a wrong password (a single one can be a weak signal)
 
 class Status
     {
@@ -80,6 +81,7 @@ struct SckState
     errorType error = ERROR_NONE;
     uint32_t lastWiFiError = 0;
     uint16_t wifiErrorCounter = 0;
+    uint8_t passErrorCounter = 0;   // Consecutive password errors from the ESP
 
     inline bool operator==(SckState a) {
         if (    a.onSetup == onSetup

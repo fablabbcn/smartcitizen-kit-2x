@@ -384,11 +384,11 @@ void SckBase::reviewState()
 
         if (st.mode == MODE_NET) {
 
-            // After a failed hello, wait a publish interval before trying again
-            bool helloDue = st.helloPending && (lastHelloError == 0 || rtc.getEpoch() - lastHelloError >= config.publishInterval);
+            // After a failed hello, wait a publish interval before connecting again for anything (info, publish...)
+            bool helloWait = st.helloPending && lastHelloError != 0 && rtc.getEpoch() - lastHelloError < config.publishInterval;
 
             // If We need conection now
-            if (helloDue || timeToPublish || !infoPublished || wifiJustReconnected) {
+            if (!helloWait && (st.helloPending || timeToPublish || !infoPublished || wifiJustReconnected)) {
 
                 wifiJustReconnected = false;
 
@@ -481,7 +481,7 @@ void SckBase::reviewState()
                     st.wifiErrorCounter = 0;
                     st.error = ERROR_NONE;
 
-                    if (helloDue) {
+                    if (st.helloPending) {
 
                         if (st.helloStat.retry()) {
 
@@ -2387,6 +2387,7 @@ bool SckBase::setTime(String epoch)
         uint32_t now = rtc.getEpoch();
         lastSensorUpdate = now - (pre - lastSensorUpdate);
         lastPublishTime = now - (pre - lastPublishTime);
+        if (lastHelloError != 0) lastHelloError = now - (pre - lastHelloError);
         espStarted = now - (pre - espStarted);
         for (uint16_t i=0; i<SENSOR_COUNT; i++) {
             if (sensors[static_cast<SensorType>(i)].lastReadingTime != 0) {

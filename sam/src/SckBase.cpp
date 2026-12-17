@@ -1219,7 +1219,7 @@ void SckBase::ESPprocessMsg()
 			// Even with a decent signal a handshake can time out now and then:
 			// only a password that keeps failing is a wrong password.
 			// The ESP can report the same failed attempt more than once: count it once
-			if (!st.wifiStat.error) st.passErrorCounter++;
+			if (!st.wifiStat.error && st.passErrorCounter < SCK_PASS_ERRORS_TO_REPORT) st.passErrorCounter++;
 			st.wifiStat.error = true;
 			if (st.passErrorCounter >= SCK_PASS_ERRORS_TO_REPORT) {
 				sckOut("Wrong wifi password", PRIO_ERROR);

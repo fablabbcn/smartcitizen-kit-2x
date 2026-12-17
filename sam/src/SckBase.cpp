@@ -2065,8 +2065,10 @@ void SckBase::updateSensors()
     if (readingsList.availableReadings[readingsList.PUB_NET]) {
 
         // If its time (based on configured publish interval) or WiFi is connected and ready
+        // or a failed Wi-Fi has waited its retry delay (wifiRetryDelay() steps don't wait for the publish interval)
         if (    now - lastPublishTime >= config.publishInterval ||
-            st.wifiStat.ok) {
+            st.wifiStat.ok ||
+            (st.wifiStat.error && now - st.lastWiFiError >= wifiRetryDelay())) {
 
             // Check if we are in offline programmed hours
             bool offlineHours = false;

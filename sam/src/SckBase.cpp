@@ -500,6 +500,7 @@ void SckBase::reviewState()
 
                             st.helloStat.reset();
                             lastHelloError = rtc.getEpoch();
+                            netFailed = true;
                             timeToPublish = false;
                             lastPublishTime = lastHelloError;
                         }
@@ -530,6 +531,7 @@ void SckBase::reviewState()
                             uint8_t readingNum = readingsList.setPublished(whichGroupPublishing, readingsList.PUB_NET);
                             whichGroupPublishing.group = -1;
                             timeToPublish = false;
+                            netFailed = false;
                             sprintf(outBuff, "Network publish OK! (%u readings)", readingNum);
                             sckOut();
 
@@ -549,6 +551,7 @@ void SckBase::reviewState()
                         } else if (st.publishStat.error) {
 
                             sckOut("Publish failed, will retry on next interval", PRIO_ERROR);
+                            netFailed = true;
 
                             // Forget the index of the group we tried to publish
                             whichGroupPublishing.group = -1;
@@ -849,6 +852,7 @@ void SckBase::saveConfig(bool defaults)
             infoPublished = false;
             st.helloPending = true;
             lastHelloError = 0;
+            netFailed = false;
             st.onSetup = false;
             led.update(led.BLUE, led.PULSE_SOFT);
             st.error = ERROR_NONE;
@@ -1224,6 +1228,7 @@ void SckBase::ESPprocessMsg()
             st.helloPending = false;
             st.helloStat.setOk();
             sckOut("Hello OK!!");
+            netFailed = false;
             break;
 		}
 		case SAMMES_MQTT_PUBLISH_OK:
@@ -2088,7 +2093,7 @@ void SckBase::updateSensors()
 
         //  10 minutes after user interaction we publish as soon readings are available (mostly to be responsive during oboarding process)
         // but not after a failed publish or hello: that one waits for the next interval (otherwise it reconnects in a loop)
-        if (((millis() - lastUserEvent < 10 * 60000) || config.sleepTimer == 0) && st.error != ERROR_MQTT) {
+        if (((millis() - lastUserEvent < 10 * 60000) || config.sleepTimer == 0) && !netFailed) {
             sckOut("Recent user interaction, it's time to publish", PRIO_LOW);
             timeToPublish = true;
         }

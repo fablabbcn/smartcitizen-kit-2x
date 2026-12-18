@@ -1011,6 +1011,7 @@ void SckBase::ESPcontrol(ESPcontrols controlCommand)
 		{
 				sckOut("ESP off...", PRIO_LOW);
 				st.espON = false;
+				serESP.error = false;		// A message the ESP didn't acknowledge (busy in a slow MQTT attempt) is not an ESP fault once it's off
 				st.espBooting = false;
 				digitalWrite(pinESP_CH_PD, LOW);
 				digitalWrite(pinPOWER_ESP, HIGH);

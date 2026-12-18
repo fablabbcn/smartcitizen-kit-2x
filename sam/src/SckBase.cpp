@@ -294,8 +294,12 @@ uint32_t SckBase::wifiRetryDelay()
     static const uint16_t steps[] = {10, 30, 60, 120, 300};
     uint8_t n = sizeof(steps) / sizeof(steps[0]);
     if (st.wifiErrorCounter == 0) return 0;
-    if (st.wifiErrorCounter <= n) return min((uint32_t)steps[st.wifiErrorCounter - 1], config.offline.retry);
-    return config.offline.retry;
+    uint32_t wait = config.offline.retry;
+    if (st.wifiErrorCounter <= n) wait = min((uint32_t)steps[st.wifiErrorCounter - 1], config.offline.retry);
+
+    // Someone is at the kit (setup, button or USB in the last 10 minutes): keep retrying quickly
+    if (millis() - lastUserEvent < 10 * 60000) wait = min(wait, (uint32_t)30);
+    return wait;
 }
 void SckBase::reviewState()
 {
@@ -837,6 +841,8 @@ void SckBase::saveConfig(bool defaults)
     st.tokenSet = config.token.set;
     st.tokenError = false;
     st.wifiStat.reset();
+    st.lastWiFiError = 0;              // New config: start the Wi-Fi backoff again
+    st.wifiErrorCounter = 0;
 
     uint32_t now = rtc.getEpoch();
     lastPublishTime = now - config.publishInterval;

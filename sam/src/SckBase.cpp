@@ -1859,7 +1859,8 @@ void SckBase::sleepLoop()
         (pendingSensorsLinkedList.size() == 0) &&                           // No sensor to wait to
         (st.timeStat.ok) &&                                         // RTC is synced and working
         ((millis() - lastUserEvent) > (config.sleepTimer * 60000)) &&                   // No recent user interaction (button, sdcard or USB events)
-        (config.sleepTimer > 0)) {                                  // sleep is enabled
+        (config.sleepTimer > 0) &&                                  // sleep is enabled
+        !usbKeepAlive) {                                            // debug: keep USB alive (deep sleep can leave the USB port unresponsive until reset)
 
         wdt.feed();
         led.off();

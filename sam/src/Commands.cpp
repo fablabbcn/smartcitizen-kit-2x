@@ -1123,6 +1123,12 @@ void debug_com(SckBase* base, String parameters)
 			base->sckOut();
 			saveNeeded = true;
 		}
+		if (parameters.indexOf("-usb") >= 0) {
+			// Not saved: a reset always goes back to normal sleep
+			base->usbKeepAlive = !base->usbKeepAlive;
+			sprintf(base->outBuff, "Keep USB alive (no deep sleep until reset): %s", base->usbKeepAlive ? "true" : "false");
+			base->sckOut();
+		}
 		if (parameters.indexOf("-serial") >= 0) {
 			base->config.debug.serial = !base->config.debug.serial;
 			serESP.debug = base->config.debug.serial;
@@ -1147,6 +1153,9 @@ void debug_com(SckBase* base, String parameters)
 		base->sckOut();
 
 		sprintf(base->outBuff, "Serial debug: %s", base->config.debug.serial ? "true" : "false");
+		base->sckOut();
+
+		sprintf(base->outBuff, "Keep USB alive (no deep sleep until reset): %s", base->usbKeepAlive ? "true" : "false");
 		base->sckOut();
 	}
 	if (saveNeeded) base->saveConfig();

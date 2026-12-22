@@ -18,6 +18,7 @@
 #define MQTT_QOS 1
 #define MQTT_BUFF_SIZE 4096
 #define MQTT_KEEP_ALIVE 120
+#define WEAK_SIGNAL_DBM -80     // Below this a failed WPA handshake is reported as weak signal, not wrong password
 
 #include "index.html.gz.h"
 
@@ -60,6 +61,7 @@ class SckESP
 
 		// **** MQTT
 		bool mqttConnect();
+		void passwordOrSignalError();
 		bool mqttDelivered();
 		bool mqttHello();
 		bool mqttPublishRaw();

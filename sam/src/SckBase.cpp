@@ -572,7 +572,7 @@ void SckBase::reviewState()
                 }
             } else {
 
-            updateSensors();
+            if (setupDone) updateSensors();     // Not before setup() has started the sensors (boot report, hello pending)
             sleepLoop();
         }
 

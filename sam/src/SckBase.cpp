@@ -297,7 +297,7 @@ uint32_t SckBase::wifiRetryDelay()
     uint32_t wait = config.offline.retry;
     if (st.wifiErrorCounter <= n) wait = min((uint32_t)steps[st.wifiErrorCounter - 1], config.offline.retry);
 
-    // Someone is at the kit (setup, button or USB in the last 10 minutes): keep retrying quickly
+    // Someone is at the kit (setup, button or a config change in the last 10 minutes): keep retrying quickly
     if (millis() - lastUserEvent < 10 * 60000) wait = min(wait, (uint32_t)30);
     return wait;
 }

@@ -304,6 +304,7 @@ class SckBase
 		SckBatt battery;
 		SckCharger charger;
 		bool sckOFF = false;
+		bool usbKeepAlive = false;		// debug -usb: don't deep sleep so the USB shell stays usable (not saved, cleared on reset)
 
 		// Misc
 		void getUniqueID();

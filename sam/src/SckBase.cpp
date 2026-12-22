@@ -384,8 +384,11 @@ void SckBase::reviewState()
 
         if (st.mode == MODE_NET) {
 
+            // After a failed hello, wait a publish interval before connecting again for anything (info, publish...)
+            bool helloWait = st.helloPending && lastHelloError != 0 && rtc.getEpoch() - lastHelloError < config.publishInterval;
+
             // If We need conection now
-            if (st.helloPending || timeToPublish || !infoPublished || wifiJustReconnected) {
+            if (!helloWait && (st.helloPending || timeToPublish || !infoPublished || wifiJustReconnected)) {
 
                 wifiJustReconnected = false;
 
@@ -486,13 +489,20 @@ void SckBase::reviewState()
 
                         } else if (st.helloStat.error) {
 
-                            sckOut("Sending hello", PRIO_ERROR);
+                            // Wi-Fi works but the platform doesn't answer (no internet, MQTT blocked...): rebooting the ESP
+                            // and retrying straight away only loops, so wait for the next interval like a failed publish
+                            sckOut("Couldn't send hello to platform, will retry on next interval", PRIO_ERROR);
 
-                            ESPcontrol(ESP_REBOOT);             // Try reseting ESP
-                            led.update(led.BLUE, led.PULSE_ERROR);  // This error is an exception (normally it would be Soft error) because in this case the user is probably doing the onboarding process
+                            ESPcontrol(ESP_OFF);
+                            st.wifiStat.reset();
+                            led.update(led.BLUE, led.PULSE_WARNING);
                             st.error = ERROR_MQTT;
 
                             st.helloStat.reset();
+                            lastHelloError = rtc.getEpoch();
+                            netFailed = true;
+                            timeToPublish = false;
+                            lastPublishTime = lastHelloError;
                         }
 
                     } else if (!infoPublished) {
@@ -521,6 +531,7 @@ void SckBase::reviewState()
                             uint8_t readingNum = readingsList.setPublished(whichGroupPublishing, readingsList.PUB_NET);
                             whichGroupPublishing.group = -1;
                             timeToPublish = false;
+                            netFailed = false;
                             sprintf(outBuff, "Network publish OK! (%u readings)", readingNum);
                             sckOut();
 
@@ -540,6 +551,7 @@ void SckBase::reviewState()
                         } else if (st.publishStat.error) {
 
                             sckOut("Publish failed, will retry on next interval", PRIO_ERROR);
+                            netFailed = true;
 
                             // Forget the index of the group we tried to publish
                             whichGroupPublishing.group = -1;
@@ -548,6 +560,7 @@ void SckBase::reviewState()
                             st.error = ERROR_MQTT;
 
                             ESPcontrol(ESP_OFF);
+                            st.wifiStat.reset();            // ESP is off: otherwise updateSensors() sees Wi-Fi ok and publishes again right away
                             timeToPublish = false;
                             lastPublishTime = rtc.getEpoch();
                             st.publishStat.reset();         // Restart publish error counter
@@ -559,7 +572,7 @@ void SckBase::reviewState()
                 }
             } else {
 
-            updateSensors();
+            if (setupDone) updateSensors();     // Not before setup() has started the sensors (boot report, hello pending)
             sleepLoop();
         }
 
@@ -832,6 +845,8 @@ void SckBase::saveConfig(bool defaults)
 
             infoPublished = false;
             st.helloPending = true;
+            lastHelloError = 0;
+            netFailed = false;
             st.onSetup = false;
             led.update(led.BLUE, led.PULSE_SOFT);
             st.error = ERROR_NONE;
@@ -996,6 +1011,7 @@ void SckBase::ESPcontrol(ESPcontrols controlCommand)
 		{
 				sckOut("ESP off...", PRIO_LOW);
 				st.espON = false;
+				serESP.error = false;		// A message the ESP didn't acknowledge (busy in a slow MQTT attempt) is not an ESP fault once it's off
 				st.espBooting = false;
 				digitalWrite(pinESP_CH_PD, LOW);
 				digitalWrite(pinPOWER_ESP, HIGH);
@@ -1213,6 +1229,7 @@ void SckBase::ESPprocessMsg()
             st.helloPending = false;
             st.helloStat.setOk();
             sckOut("Hello OK!!");
+            netFailed = false;
             break;
 		}
 		case SAMMES_MQTT_PUBLISH_OK:
@@ -2097,7 +2114,8 @@ void SckBase::updateSensors()
         }
 
         //  10 minutes after user interaction we publish as soon readings are available (mostly to be responsive during oboarding process)
-        if ((millis() - lastUserEvent < 10 * 60000) || config.sleepTimer == 0) {
+        // but not after a failed publish or hello: that one waits for the next interval (otherwise it reconnects in a loop)
+        if (((millis() - lastUserEvent < 10 * 60000) || config.sleepTimer == 0) && !netFailed) {
             sckOut("Recent user interaction, it's time to publish", PRIO_LOW);
             timeToPublish = true;
         }
@@ -2396,6 +2414,7 @@ bool SckBase::setTime(String epoch)
         uint32_t now = rtc.getEpoch();
         lastSensorUpdate = now - (pre - lastSensorUpdate);
         lastPublishTime = now - (pre - lastPublishTime);
+        if (lastHelloError != 0) lastHelloError = now - (pre - lastHelloError);
         espStarted = now - (pre - espStarted);
         for (uint16_t i=0; i<SENSOR_COUNT; i++) {
             if (sensors[static_cast<SensorType>(i)].lastReadingTime != 0) {

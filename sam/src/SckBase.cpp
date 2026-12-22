@@ -286,6 +286,21 @@ void SckBase::bootReport()
 }
 
 // **** Mode Control
+uint32_t SckBase::wifiRetryDelay()
+{
+    // Wait before the next Wi-Fi attempt, growing with consecutive failures: a short outage (router reboot)
+    // is caught within minutes, a long one ends up at the configured offline retry period
+    // and we don't hammer the AP with back to back attempts (managed networks exclude clients for that)
+    static const uint16_t steps[] = {10, 30, 60, 120, 300};
+    uint8_t n = sizeof(steps) / sizeof(steps[0]);
+    if (st.wifiErrorCounter == 0) return 0;
+    uint32_t wait = config.offline.retry;
+    if (st.wifiErrorCounter <= n) wait = min((uint32_t)steps[st.wifiErrorCounter - 1], config.offline.retry);
+
+    // Someone is at the kit (setup, button or a config change in the last 10 minutes): keep retrying quickly
+    if (millis() - lastUserEvent < 10 * 60000) wait = min(wait, (uint32_t)30);
+    return wait;
+}
 void SckBase::reviewState()
 {
     /* struct SckState { */
@@ -438,26 +453,17 @@ void SckBase::reviewState()
                                 led.update(led.BLUE, led.PULSE_WARNING);
                             }
 
-                        // Retry WiFi to be sure that is not working
-                        } else if ((now - st.lastWiFiError) > config.offline.retry ||
-                                // Enough time has passed to try again
-                                st.wifiErrorCounter <= SC_MAX_WIFI_RETRIES ||              // Try SC_MAX_WIFI_RETRIES times before assuming WiFi is no present
+                        // Retry with a growing wait (wifiRetryDelay()) instead of a burst of retries followed by a long wait
+                        } else if ((now - st.lastWiFiError) >= wifiRetryDelay() ||
                                 millis() - lastUserEvent < 1000         // User event in the last second, this shouldn't enter more than once because wifi error declaration takes a lot more than one second
                             ) {
-
-                            // Restart counter for retries
-                            if ((now - st.lastWiFiError) > config.offline.retry) {
-                                if (st.wifiErrorCounter > SC_MAX_WIFI_RETRIES) {
-                                    st.wifiErrorCounter = 0;
-                                }
-                            }
 
                             // Reset and try again
                             st.lastWiFiError = 0;
                             st.wifiStat.reset();
 
                             // User feedback
-                            sprintf(outBuff, "Retrying Wi-Fi (%u/%u) attempts before going offline for %us...", st.wifiErrorCounter, SC_MAX_WIFI_RETRIES, config.offline.retry);
+                            sprintf(outBuff, "Retrying Wi-Fi (attempt %u)...", st.wifiErrorCounter + 1);
                             sckOut();
 
                         // Asume Wi-Fi is down or not reachable
@@ -829,6 +835,8 @@ void SckBase::saveConfig(bool defaults)
     st.tokenSet = config.token.set;
     st.tokenError = false;
     st.wifiStat.reset();
+    st.lastWiFiError = 0;              // New config: start the Wi-Fi backoff again
+    st.wifiErrorCounter = 0;
 
     uint32_t now = rtc.getEpoch();
     lastPublishTime = now - config.publishInterval;
@@ -2084,8 +2092,10 @@ void SckBase::updateSensors()
     if (readingsList.availableReadings[readingsList.PUB_NET]) {
 
         // If its time (based on configured publish interval) or WiFi is connected and ready
+        // or a failed Wi-Fi has waited its retry delay (wifiRetryDelay() steps don't wait for the publish interval)
         if (    now - lastPublishTime >= config.publishInterval ||
-            st.wifiStat.ok) {
+            st.wifiStat.ok ||
+            (st.wifiStat.error && now - st.lastWiFiError >= wifiRetryDelay())) {
 
             // Check if we are in offline programmed hours
             bool offlineHours = false;
@@ -2102,7 +2112,7 @@ void SckBase::updateSensors()
 
                 if (st.wifiStat.error) {
                     // If WiFi was failing check if enough time has passed to retry
-                    if ((now - st.lastWiFiError) > config.offline.retry) {
+                    if ((now - st.lastWiFiError) >= wifiRetryDelay()) {
                         sckOut("After wifi error it's time to publish", PRIO_LOW);
                         timeToPublish = true;
                     }

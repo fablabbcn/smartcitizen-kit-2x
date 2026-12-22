@@ -9,6 +9,7 @@
 
 // Number of bytes to be used on FLASH (Always keep this a littel bit smaller than real size)
 #define SCKLIST_FLASH_SIZE 8388608
+#define SCK_FLASH_ERASE_MAX_S 200           // Chip erase deadline (W25Q64 datasheet: 100 s max)
 #define SECTOR_SIZE 4096
 #define SCKLIST_RESERVED_SECTOR_COUNT 8     // Number of sectors to be reserved (at the end of memory) for other uses
 #define SCKLIST_SECTOR_NUM (SCKLIST_FLASH_SIZE/SECTOR_SIZE)-SCKLIST_RESERVED_SECTOR_COUNT   // 2048 - 8 = 2040

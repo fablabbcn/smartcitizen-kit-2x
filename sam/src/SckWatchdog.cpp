@@ -110,14 +110,33 @@ void SckWatchdog::feed()
     __set_PRIMASK(primask);
     lastFeed = millis();
 }
-void SckWatchdog::suspend()
+void SckWatchdog::suspend(uint32_t maxSeconds)
 {
+    // Same as feed(), atomically with entering suspension: if the last Early Warning already left the
+    // hardware WDT armed, suspending alone wouldn't stop the reset
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+
+    if (_ewCounter >= _ewLimit) {
+        _sync();
+        WDT->CLEAR.reg = WDT_CLEAR_CLEAR_KEY;
+        noInitHang.magic = 0;
+    }
+    _ewCounter = 0;
+    _suspendLimit = maxSeconds ? min(maxSeconds / SCK_WDT_EW_PERIOD_S + 1, (uint32_t)255) : 0;
     _suspended = true;
+
+    __set_PRIMASK(primask);
+    lastFeed = millis();
 }
 void SckWatchdog::resume()
 {
-    feed();
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
     _suspended = false;
+    _suspendLimit = 0;
+    __set_PRIMASK(primask);
+    feed();
 }
 bool SckWatchdog::enabled()
 {
@@ -136,9 +155,11 @@ void SckWatchdog::earlyWarning(uint32_t *stackFrame)
     WDT->INTFLAG.reg = WDT_INTFLAG_EW;
     ewWakeup = true;
 
-    if (!_suspended) _ewCounter++;
+    // While suspended only count against the suspension deadline, if there is one
+    if (!_suspended || _suspendLimit) _ewCounter++;
+    uint8_t limit = _suspended ? _suspendLimit : _ewLimit;
 
-    if (_ewCounter < _ewLimit) {
+    if (!limit || _ewCounter < limit) {
         // Main loop is still alive (or suspended on purpose): re-arm the hardware WDT
         _sync();
         WDT->CLEAR.reg = WDT_CLEAR_CLEAR_KEY;

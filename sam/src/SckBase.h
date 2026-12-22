@@ -158,6 +158,8 @@ class SckBase
 		uint32_t lastSensorUpdate = 0;
 		bool timeToPublish = false;
 		void urbanStart();
+		void restoreCCSBaseline();
+		bool urbanStarted = false;
 		void updateSensors();
         uint32_t lastRSSIUpdate = 0;
         bool getRSSI(OneSensor* wichSensor);

@@ -768,14 +768,8 @@ void SckBase::loadConfig()
 	// PMS sensor warmUpperiod and powerSave config
 	urban.sck_sht31.temperatureOffset = config.extra.urbanTemperatureOffset;
 	urban.sck_sht31.humidityOffset = config.extra.urbanHumidityOffset;
-#ifdef SCK_WITH_CCS811
-	// CSS vocs sensor baseline loading
-	if (config.extra.ccsBaselineValid && I2Cdetect(&Wire, urban.sck_ccs811.address)) {
-		sprintf(outBuff, "Updating CCS sensor baseline: %u", config.extra.ccsBaseline);
-		sckOut();
-		urban.sck_ccs811.setBaseline(config.extra.ccsBaseline);
-	}
-#endif
+	// At boot this runs before urbanStart(): the baseline is restored there, after the PM sensor start
+	if (urbanStarted) restoreCCSBaseline();
 
 #ifdef SCK_WITH_PMS
 	// PMS sensor warmUpperiod and powerSave config
@@ -963,8 +957,14 @@ bool SckBase::createInfo(char* buffer, bool pretty)
         else json["wdt_hang"] = hangBuff;
     }
 
+    // Fail instead of sending a truncated (invalid) json; the ESP also rejects frames of NETBUFF_SIZE or more
+    if (jsonBuffer.overflowed()) return false;
+    if (pretty && measureJsonPretty(json) >= NETBUFF_SIZE) pretty = false;  // Indentation is optional
+    if (!pretty && measureJson(json) >= NETBUFF_SIZE) return false;
+
     if (pretty) serializeJsonPretty(json, buffer, NETBUFF_SIZE);
     else serializeJson(json, buffer, NETBUFF_SIZE);
+    return true;
 }
 bool SckBase::publishInfo()
 {
@@ -1098,7 +1098,7 @@ bool SckBase::ESPsend(SCKMessage whichMessage)
 bool SckBase::ESPsend(SCKMessage whichMessage, const char *content)
 {
 	// Check if message fits on buffer
-	if (strlen(content) > NETBUFF_SIZE) return false;
+	if (strlen(content) >= NETBUFF_SIZE) return false;	// Same bound as SckSerial (the receiver rejects frames that big)
 
 	// Fills buffer with content
 	sprintf(serESP.buff, "%s", content);
@@ -1355,7 +1355,10 @@ bool SckBase::saveInfo()
         // The boot report can get here before the sdcard is ready: try again from sdInit()
         if (!sckFile.open(SD_INFO_NAME, FILE_WRITE)) return false;
 
-        if (!createInfo(outBuff, true)) return false;
+        if (!createInfo(outBuff, true)) {
+            sckFile.close();
+            return false;
+        }
         sckFile.write(outBuff, strlen(outBuff));
         sckFile.close();
 
@@ -1442,7 +1445,8 @@ void SckBase::fileManager(fileCom command, const char* name)
                     if (newHeadChkSum == prevHeadChkSum) {
                         // Ignore the first 3 lines (the first one is already ignored)
                         uint8_t nl = 0;
-                        while (nl <= 3) if (sckFile.read() == '\n') nl++;
+                        int c;
+                        while (nl <= 3 && (c = sckFile.read()) >= 0) if (c == '\n') nl++;
                     } else {
                         sckFile.rewind();
                         Serial.println("\n\n<<<<<----------- NEW FILE ------------>>>>>");
@@ -1473,10 +1477,11 @@ uint16_t SckBase::headerChkSum(char* fileName)
 uint16_t SckBase::headerChkSum(FsFile* thisFile)
 {
     // Calculate checkSum
+    // Stops at EOF too (a file without a CR would otherwise loop here forever)
     uint16_t csCalc = 0;
-    char lastChar = thisFile->read();
-    while (lastChar != '\r') {
-        csCalc ^= lastChar;
+    int lastChar = thisFile->read();
+    while (lastChar >= 0 && lastChar != '\r') {
+        csCalc ^= (char)lastChar;
         lastChar = thisFile->read();
     }
     return csCalc;
@@ -1909,14 +1914,16 @@ void SckBase::urbanStart()
 
     // Start the PM sensor first and alone: with USB power only (no battery) its power-on
     // current peak added to the other sensors can drop the 3.3v rail and reset the SAM (#98)
-    bool pmStarted = false;
+    // The rail is powered by the start attempt even if the sensor isn't detected, so wait whenever we tried
+    bool pmTried = false;
     for (uint16_t i=0; i<SENSOR_COUNT; i++) {
         OneSensor *wichSensor = &sensors[static_cast<SensorType>(i)];
         if (wichSensor->location == BOARD_URBAN && onPMpower(wichSensor->type) && config.sensors[wichSensor->type].enabled) {
-            if (enableSensor(wichSensor->type)) pmStarted = true;
+            enableSensor(wichSensor->type);
+            pmTried = true;
         }
     }
-    if (pmStarted) delay(SCK_PM_SETTLE_MS);
+    if (pmTried) delay(SCK_PM_SETTLE_MS);
 
     // Try to start the rest of enabled sensors
     for (uint16_t i=0; i<SENSOR_COUNT; i++) {
@@ -1927,6 +1934,20 @@ void SckBase::urbanStart()
             else sensors[wichSensor->type].enabled = false;
         }
     }
+
+    urbanStarted = true;
+    restoreCCSBaseline();
+}
+void SckBase::restoreCCSBaseline()
+{
+#ifdef SCK_WITH_CCS811
+	// CSS vocs sensor baseline loading
+	if (config.extra.ccsBaselineValid && I2Cdetect(&Wire, urban.sck_ccs811.address)) {
+		sprintf(outBuff, "Updating CCS sensor baseline: %u", config.extra.ccsBaseline);
+		sckOut();
+		urban.sck_ccs811.setBaseline(config.extra.ccsBaseline);
+	}
+#endif
 }
 void SckBase::updateSensors()
 {

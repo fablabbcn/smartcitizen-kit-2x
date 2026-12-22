@@ -39,12 +39,13 @@ bool SckList::_flashFormat()
 {
     base->sckOut("Formating... be patient, don't turn off your kit!", PRIO_HIGH);
 
-    wdt.suspend();
+    // SPIMemory waits for the erase with no timeout: if the chip never gets out of BUSY the WDT resets us
+    wdt.suspend(SCK_FLASH_ERASE_MAX_S);
     bool erased = flash.eraseChip();
     wdt.resume();
     if (!erased) {
-        return false;
         base->sckOut("ERROR while formating flash memory!!!", PRIO_HIGH);
+        return false;
     }
 
     _currSector = 0;
